@@ -32,7 +32,7 @@
 
 ### 2.1 OTLP JSON
 
-標準的なOTLP/JSON (`resourceSpans[].scopeSpans[].spans[]`) 構造を想定する。
+標準的なOTLP/JSON (`resourceSpans[].scopeSpans[].spans[]`) 構造を想定する。`status.code` は数値の 0 (UNSET)、1 (OK)、2 (ERROR) を読み取る。従来の文字列表記も受け付ける。
 
 ```json
 {
@@ -48,7 +48,7 @@
         "endTimeUnixNano": "string (uint64 as string)",
         "attributes": [ {"key": "...", "value": {...}} ],
         "events": [ {"timeUnixNano": "string", "name": "string", "attributes": [...]} ],
-        "status": { "code": "STATUS_CODE_OK|STATUS_CODE_ERROR|STATUS_CODE_UNSET" }
+        "status": { "code": 1 }
       }]
     }]
   }]

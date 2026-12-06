@@ -112,7 +112,7 @@ func serviceNameOf(r rawResource) string {
 	return ""
 }
 
-func statusCodeOf(code string) domain.StatusCode {
+func statusCodeOf(code rawStatusCode) domain.StatusCode {
 	switch code {
 	case "STATUS_CODE_OK", "OK", "1":
 		return domain.StatusOK

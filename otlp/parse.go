@@ -80,7 +80,22 @@ type rawEvent struct {
 }
 
 type rawStatus struct {
-	Code string `json:"code"`
+	Code rawStatusCode `json:"code"`
+}
+
+// OTLP uses integer enum values. Older exports also use names or quoted codes.
+type rawStatusCode string
+
+func (c *rawStatusCode) UnmarshalJSON(data []byte) error {
+	if len(data) > 0 && data[0] == '"' {
+		return json.Unmarshal(data, (*string)(c))
+	}
+	var number int32
+	if err := json.Unmarshal(data, &number); err != nil {
+		return fmt.Errorf("otlp: invalid status.code: %w", err)
+	}
+	*c = rawStatusCode(strconv.FormatInt(int64(number), 10))
+	return nil
 }
 
 // rawAttribute is a single OTLP key/value attribute. The value is any of the
