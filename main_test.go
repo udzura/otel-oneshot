@@ -76,6 +76,50 @@ func TestStdinInput(t *testing.T) {
 	}
 }
 
+func TestJSONLinesInput(t *testing.T) {
+	path := filepath.Join("testdata", "batches.jsonl")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name  string
+		path  string
+		stdin string
+	}{
+		{"file", path, ""},
+		{"stdin", "-", "\n" + strings.ReplaceAll(string(data), "\n", "\r\n\n")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code, out, warnings := runCapture(t, []string{tc.path, "--color", "never"}, tc.stdin)
+			if code != 0 || !strings.Contains(out, "root: capture,") ||
+				!strings.Contains(out, "└─ first syscall [ERROR]") || strings.Contains(out, "other root") {
+				t.Fatalf("exit %d, rendered %q, stderr %q", code, out, warnings)
+			}
+			if !strings.Contains(warnings, "input contains 2 traces") {
+				t.Errorf("expected multi-trace warning, got %q", warnings)
+			}
+		})
+	}
+	code, out, warnings := runCapture(t, []string{path, "--trace-id", strings.Repeat("b", 32)}, "")
+	if code != 0 || !strings.Contains(out, "root: other root,") || warnings != "" {
+		t.Errorf("selecting second trace: exit %d, output %q, stderr %q", code, out, warnings)
+	}
+}
+
+func TestMalformedLaterDocument(t *testing.T) {
+	first, err := os.ReadFile(filepath.Join("testdata", "sample.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tail := range []string{`{"resourceSpans":`, "garbage"} {
+		code, out, stderr := runCapture(t, nil, string(first)+"\n"+tail)
+		if code != 1 || out != "" || !strings.Contains(stderr, "document 2") {
+			t.Errorf("malformed second document: exit %d, output %q, stderr %q", code, out, stderr)
+		}
+	}
+}
+
 func TestUsage(t *testing.T) {
 	code, out, _ := runCapture(t, []string{"-h"}, "")
 	if code != 0 {

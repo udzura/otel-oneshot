@@ -11,9 +11,9 @@ import (
 const usageText = `otel-oneshot — render an OTLP/JSON trace as an ASCII timeline.
 
 Usage:
-  otel-oneshot [input.json] [flags]
+  otel-oneshot [input] [flags]
 
-If input.json is omitted, OTLP/JSON is read from stdin.
+Input accepts an OTLP/JSON document or JSON Lines (.jsonl). Omit the path or use - for stdin.
 
 Flags:
   --config string           Path to a YAML config file

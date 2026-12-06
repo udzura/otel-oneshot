@@ -44,13 +44,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	data, err := readInput(cfg.InputPath, stdin)
-	if err != nil {
-		fmt.Fprintf(stderr, "error: %v\n", err)
-		return 1
-	}
-
-	result, err := otlp.Load(data, stderr)
+	result, err := loadInput(cfg.InputPath, stdin, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
@@ -110,19 +104,16 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func readInput(path string, stdin io.Reader) ([]byte, error) {
+func loadInput(path string, stdin io.Reader, warnings io.Writer) (*otlp.Result, error) {
 	if path == "" || path == "-" {
-		data, err := io.ReadAll(stdin)
-		if err != nil {
-			return nil, fmt.Errorf("reading stdin: %w", err)
-		}
-		return data, nil
+		return otlp.LoadReader(stdin, warnings)
 	}
-	data, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("reading input file: %w", err)
 	}
-	return data, nil
+	defer f.Close()
+	return otlp.LoadReader(f, warnings)
 }
 
 // selectTrace picks the trace to render, honoring --trace-id and warning when a

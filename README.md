@@ -1,7 +1,7 @@
 # otel-oneshot
 
-A non-interactive CLI that takes a single OTLP/JSON trace file and renders the
-span timeline as ASCII art to standard output **exactly once**.
+A non-interactive CLI that reads an OTLP/JSON document or JSON Lines file and
+renders one trace as an ASCII timeline to standard output **exactly once**.
 
 It has no key-input loop or screen refresh. Display settings are fixed at startup
 from flags/config file, and it runs as a one-directional pipeline:
@@ -32,7 +32,7 @@ brew install --cask udzura/tap/otel-oneshot
 ```sh
 go build -o otel-oneshot .
 # or run directly
-go run . [input.json] [flags]
+go run . [input] [flags]
 ```
 
 Requires Go 1.25 or newer.
@@ -40,14 +40,16 @@ Requires Go 1.25 or newer.
 ## Usage
 
 ```
-otel-oneshot [input.json] [flags]
+otel-oneshot [input] [flags]
 ```
 
-- If `input.json` is omitted (or `-` is given), input is read from **stdin**.
+- Supply a single OTLP/JSON document or an OTLP JSON Lines file with one export request per line. Omit the path or use `-` to read from **stdin**.
+- Spans sharing a trace ID are joined across requests. Rendering starts at end of input, so parent spans can arrive after their children.
 - Flags and the input path may be given in **any order**.
 
 ```sh
 otel-oneshot trace.json --width 100
+otel-oneshot trace.otlp.jsonl                # e.g. output from nanshon --otlp-json
 otel-oneshot --width 100 trace.json          # same as above
 cat trace.json | otel-oneshot --color never  # from stdin
 ```
@@ -245,7 +247,7 @@ otel-oneshot sample.json --hide 'Hash#[]' --match-mode exact
 | Situation | Behavior |
 |---|---|
 | Input file missing / unreadable | Error to stderr, exit 1 |
-| Whole JSON is invalid | Error to stderr, exit 1 |
+| Malformed JSON document, including a later request in a JSON Lines file | Report the document number to stderr, exit 1 |
 | Individual span missing fields | Warning to stderr, skip that span and continue |
 | `--trace-id` not present | Error to stderr, exit 1 |
 | `--root-span-id` / `--root-span-name` not found | Error to stderr, exit 1 |
