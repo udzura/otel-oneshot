@@ -33,6 +33,9 @@
 ### 2.1 OTLP JSON
 
 標準的なOTLP/JSON (`resourceSpans[].scopeSpans[].spans[]`) 構造を想定する。
+単一のJSONドキュメントと、1行に1つのエクスポートリクエストを含むJSON Linesをファイルまたは標準入力から読み取る。
+同じtrace IDのspanをリクエストをまたいで集め、入力の終端で親子関係を組み立てる。
+`status.code` は数値の 0 (UNSET)、1 (OK)、2 (ERROR) を読み取る。従来の文字列表記も受け付ける。
 
 ```json
 {
@@ -48,7 +51,7 @@
         "endTimeUnixNano": "string (uint64 as string)",
         "attributes": [ {"key": "...", "value": {...}} ],
         "events": [ {"timeUnixNano": "string", "name": "string", "attributes": [...]} ],
-        "status": { "code": "STATUS_CODE_OK|STATUS_CODE_ERROR|STATUS_CODE_UNSET" }
+        "status": { "code": 1 }
       }]
     }]
   }]
@@ -64,8 +67,8 @@
    `--trace-id` 未指定時は「最初に出現したtraceId」をデフォルト対象とし、
    複数存在する場合は stderr に警告を出す(インタラクティブな選択はしない)。
 3. `parentSpanId` が空文字列、または該当spanが存在しない場合はroot span扱いにする。
-4. 不正なJSON、必須フィールド欠損spanは **スキップしてstderrに警告**、
-   処理は継続する(1つの壊れたspanで全体を失敗させない)。
+4. 必須フィールドが欠けたspanはスキップし、stderrに警告を出して処理を続ける。
+   JSONドキュメントのデコードに失敗した場合は、何番目のドキュメントかを報告して終了する。
 
 ### 2.2 起動オプション
 
@@ -73,7 +76,7 @@ CLIフラグと設定ファイル(YAML)の両方をサポートし、優先順�
 **CLIフラグ > 設定ファイル > デフォルト値**とする。
 
 ```
-otel-oneshot [input.json] [flags]
+otel-oneshot [input] [flags]
 ```
 
 | フラグ | 型 | デフォルト | 説明 |

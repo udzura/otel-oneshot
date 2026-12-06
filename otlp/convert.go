@@ -1,6 +1,7 @@
 package otlp
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -18,21 +19,19 @@ type Result struct {
 	Traces map[string]*domain.Trace
 }
 
-// Load reads OTLP/JSON from data, converts it to the domain model and groups it
-// by trace. Individual malformed spans are skipped with a warning written to
-// warnOut; only a top-level JSON error is returned as an error.
+// Load parses OTLP/JSON from a byte slice.
 func Load(data []byte, warnOut io.Writer) (*Result, error) {
-	raw, err := parseFile(data)
-	if err != nil {
-		return nil, err
-	}
+	return LoadReader(bytes.NewReader(data), warnOut)
+}
 
-	// Group spans by trace ID, keeping first-seen ordering.
+// LoadReader groups spans from every export request by trace ID in first-seen
+// order. It builds the trees at EOF so a parent can arrive after its child.
+func LoadReader(r io.Reader, warnOut io.Writer) (*Result, error) {
 	order := make([]string, 0)
 	byTrace := make(map[string][]*domain.Span)
 	skipped := 0
 
-	for _, rs := range raw.ResourceSpans {
+	err := readResourceSpans(r, func(rs rawResourceSpans) {
 		serviceName := serviceNameOf(rs.Resource)
 		for _, ss := range rs.ScopeSpans {
 			for i := range ss.Spans {
@@ -50,6 +49,9 @@ func Load(data []byte, warnOut io.Writer) (*Result, error) {
 				byTrace[sp.TraceID] = append(byTrace[sp.TraceID], sp)
 			}
 		}
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	res := &Result{
@@ -112,7 +114,7 @@ func serviceNameOf(r rawResource) string {
 	return ""
 }
 
-func statusCodeOf(code string) domain.StatusCode {
+func statusCodeOf(code rawStatusCode) domain.StatusCode {
 	switch code {
 	case "STATUS_CODE_OK", "OK", "1":
 		return domain.StatusOK

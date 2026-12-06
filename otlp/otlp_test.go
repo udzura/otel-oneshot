@@ -2,6 +2,7 @@ package otlp
 
 import (
 	"bytes"
+	"encoding/json"
 	"testing"
 
 	"github.com/udzura/otel-oneshot/domain"
@@ -60,6 +61,33 @@ func TestLoadMultiTraceAndSkip(t *testing.T) {
 	// status mapping.
 	if res.Traces["bbbb"].Roots[0].Status != domain.StatusError {
 		t.Error("expected trace bbbb root to be StatusError")
+	}
+}
+
+func TestSpanStatusCodes(t *testing.T) {
+	for _, tc := range []struct {
+		code string
+		want domain.StatusCode
+	}{
+		{`0`, domain.StatusUnset}, {`1`, domain.StatusOK}, {`2`, domain.StatusError},
+		{`"STATUS_CODE_OK"`, domain.StatusOK}, {`"ERROR"`, domain.StatusError},
+		{`"2"`, domain.StatusError}, {`null`, domain.StatusUnset}, {`3`, domain.StatusUnset},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			var status rawStatus
+			if err := json.Unmarshal([]byte(`{"code":`+tc.code+`}`), &status); err != nil {
+				t.Fatal(err)
+			}
+			if got := statusCodeOf(status.Code); got != tc.want {
+				t.Errorf("status = %v, want %v", got, tc.want)
+			}
+		})
+	}
+	for _, invalid := range []string{`true`, `{}`, `2.5`} {
+		var status rawStatus
+		if err := json.Unmarshal([]byte(`{"code":`+invalid+`}`), &status); err == nil {
+			t.Errorf("accepted invalid status code %s", invalid)
+		}
 	}
 }
 

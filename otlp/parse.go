@@ -1,16 +1,11 @@
-// Package otlp parses OTLP/JSON into the internal domain model.
-//
-// It intentionally tolerates two real-world quirks of OTLP/JSON:
-//   - Unix-nano timestamps arrive either as JSON strings ("169...") or as JSON
-//     numbers. They are uint64 and must never be routed through float64, which
-//     would silently lose precision. NanoTime handles both without float.
-//   - A single file may batch multiple traces together.
+// Package otlp parses OTLP/JSON documents and JSON Lines streams into trace trees.
 package otlp
 
 import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"strconv"
 )
 
@@ -80,7 +75,22 @@ type rawEvent struct {
 }
 
 type rawStatus struct {
-	Code string `json:"code"`
+	Code rawStatusCode `json:"code"`
+}
+
+// OTLP uses integer enum values. Older exports also use names or quoted codes.
+type rawStatusCode string
+
+func (c *rawStatusCode) UnmarshalJSON(data []byte) error {
+	if len(data) > 0 && data[0] == '"' {
+		return json.Unmarshal(data, (*string)(c))
+	}
+	var number int32
+	if err := json.Unmarshal(data, &number); err != nil {
+		return fmt.Errorf("otlp: invalid status.code: %w", err)
+	}
+	*c = rawStatusCode(strconv.FormatInt(int64(number), 10))
+	return nil
 }
 
 // rawAttribute is a single OTLP key/value attribute. The value is any of the
@@ -108,13 +118,20 @@ type rawKvlistValue struct {
 	Values []rawAttribute `json:"values"`
 }
 
-// parseFile unmarshals the OTLP/JSON bytes. A hard JSON error here is fatal to
-// the whole run; per-span problems are handled later in convert.go.
-func parseFile(data []byte) (*rawFile, error) {
-	var f rawFile
-	dec := json.NewDecoder(bytes.NewReader(data))
-	if err := dec.Decode(&f); err != nil {
-		return nil, fmt.Errorf("otlp: decode JSON: %w", err)
+// A trace's child and parent may arrive in different export requests.
+func readResourceSpans(r io.Reader, visit func(rawResourceSpans)) error {
+	dec := json.NewDecoder(r)
+	for document := 1; ; document++ {
+		var batch rawFile
+		err := dec.Decode(&batch)
+		if err == io.EOF && document > 1 {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("otlp: decode JSON document %d: %w", document, err)
+		}
+		for _, resource := range batch.ResourceSpans {
+			visit(resource)
+		}
 	}
-	return &f, nil
 }
